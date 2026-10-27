@@ -1,0 +1,25 @@
+.venv*/
+__pycache__/
+*.pyc
+.secret_key
+.env
+backups/
+*.log
+
+# Archivos generados y material local
+DS_Store
+.DS_Store
+._*
+# Alias binario antiguo de macOS; el esquema real es Database_MariaDB_XAMPP.sql
+Database.sql
+Referencias/
+archivos-locales/
+entrega/
+*.zip
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
+
+# Configuración local de PyCharm
+.idea/
