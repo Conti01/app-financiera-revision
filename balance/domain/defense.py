@@ -11,7 +11,7 @@ def preparar_esquema():
     cn = obtener_conexion()
     try:
         cur = cn.cursor()
-        source = Path(__file__).resolve().parents[2] / 'database' / 'migrations' / '003_defensa.sql'.read_text(encoding='utf-8')
+        source = (Path(__file__).resolve().parents[2] / 'database' / 'migrations' / '003_defensa.sql').read_text(encoding='utf-8')
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('--'))
         for statement in source.split(';'):
             if statement.strip():
