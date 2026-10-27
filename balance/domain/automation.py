@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from threading import Event, Thread
 
-from conexion import obtener_conexion
-from finanzas import (CENTAVO, CERO, consultar, ciclo, dinero, estado_ciclos,
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import (CENTAVO, CERO, consultar, ciclo, dinero, estado_ciclos,
                       importe_ciclo, sumar_meses, transaccion, uid)
 
 

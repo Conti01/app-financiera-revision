@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import re
 import subprocess
@@ -17,7 +18,7 @@ from uuid import uuid4
 
 import mysql.connector
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 BASE='http://127.0.0.1:5001'
 TODAY=date.today()
 RESULTS=[]
@@ -29,7 +30,7 @@ def ok(message):
 
 
 def run_tests():
-    import verificar_fase1 as anterior
+    import tests.verificar_fase1 as anterior
     anterior.BASE=BASE
     original=anterior.Cliente.pedir
 
@@ -46,10 +47,10 @@ def run_tests():
     C=anterior.Cliente;one=anterior.uno;sql=anterior.sql;balance=anterior.saldo
     anterior.probar()
     ok('Compatibilidad: todos los flujos de fase 1 sobre la nueva aplicación')
-    from conexion import obtener_conexion
-    from finanzas import (consultar,ciclo,dinero,estado_ciclos,estado_deuda,saldo_credito,sumar_meses)
-    from automatizacion import automatizar
-    from analitica import eventos,panel
+    from balance.db.connection import obtener_conexion
+    from balance.domain.finance import (consultar,ciclo,dinero,estado_ciclos,estado_deuda,saldo_credito,sumar_meses)
+    from balance.domain.automation import automatizar
+    from balance.domain.analytics import eventos,panel
 
     def fresh():
         client=C();user=client.registrar()
@@ -175,7 +176,7 @@ def run_tests():
         cur.execute('UPDATE card_installments SET credit_card_cycle_id=%s,due_amount=%s WHERE installment_plan_id=%s',(parts[0]['credit_card_cycle_id'],Decimal('33.34'),plan['id']))
         cn.commit()
     finally:cur.close();cn.close()
-    from migrar_datos_fase2 import migrar_planes_legacy
+    from balance.db.legacy_migration import migrar_planes_legacy
     assert migrar_planes_legacy()['corregidos']==1
     repaired=sql('SELECT * FROM card_installments WHERE installment_plan_id=%s ORDER BY installment_number',(plan['id'],))
     assert len({p['credit_card_cycle_id'] for p in repaired})==3 and sum(p['due_amount'] for p in repaired)==Decimal('100.01')
@@ -262,7 +263,7 @@ def run_tests():
     owner.pedir('/vaquitas/'+pool+'/gastar',{'amount':'100.01','description':'Gasto repartido','occurred_at':TODAY.isoformat(),'participants':[owner_id,member_id]})
     shared=one('SELECT id,transaction_id FROM pool_expenses WHERE pool_id=%s',(pool,))
     assert scalar('SELECT SUM(amount) n FROM pool_expense_shares WHERE pool_expense_id=%s',(shared['id'],))==Decimal('100.01')
-    from gestion import saldo_vaquita
+    from balance.web.management import saldo_vaquita
     cn=obtener_conexion();cur=cn.cursor(dictionary=True)
     try:assert saldo_vaquita(cur,pool)==Decimal('900.01')
     finally:cur.close();cn.close()
@@ -338,10 +339,17 @@ def main():
     server=None;log=None
     try:
         cur=admin.cursor();cur.execute('CREATE DATABASE `'+db+'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');cur.close()
-        executable=Path('C:/xampp/mysql/bin/mysqldump.exe')
+        dump=shutil.which('mariadb-dump') or shutil.which('mysqldump')
+        mysql_cli=shutil.which('mariadb') or shutil.which('mysql')
+        if not dump or not mysql_cli:
+            raise RuntimeError('Instale el cliente de MariaDB para ejecutar las pruebas.')
         source=os.environ.get('DB_NAME','app_finanzas')
-        shape=subprocess.run([str(executable),'--host=127.0.0.1','--user=root','--no-data','--default-character-set=utf8mb4',source],capture_output=True,check=True).stdout
-        subprocess.run(['C:/xampp/mysql/bin/mysql.exe','--host=127.0.0.1','--user=root','--default-character-set=utf8mb4',db],input=shape,check=True)
+        args=['--host='+os.environ.get('DB_HOST','127.0.0.1'),
+              '--port='+os.environ.get('DB_PORT','3306'),
+              '--user='+os.environ.get('DB_USER','root'),'--default-character-set=utf8mb4']
+        mysql_env={**os.environ,'MYSQL_PWD':os.environ.get('DB_PASSWORD','')}
+        shape=subprocess.run([dump,*args,'--no-data',source],env=mysql_env,capture_output=True,check=True).stdout
+        subprocess.run([mysql_cli,*args,db],env=mysql_env,input=shape,check=True)
         os.environ['DB_NAME']=db;env=os.environ.copy();env['FLASK_DEBUG']='0';env['PYTHONIOENCODING']='utf-8'
         log=(ROOT/'fase2_http_pruebas.log').open('w',encoding='utf-8')
         server=subprocess.Popen([sys.executable,'-m','flask','--app','app','run','--host','127.0.0.1','--port','5001','--no-reload'],cwd=ROOT,env=env,stdout=log,stderr=log,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))

@@ -2,8 +2,8 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from conexion import obtener_conexion
-from finanzas import CERO, consultar, estado_deuda, fecha, saldo_credito, sumar_meses
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import CERO, consultar, estado_deuda, fecha, saldo_credito, sumar_meses
 
 TIPOS = {'INCOME': 'Ingreso', 'INITIAL_BALANCE': 'Saldo inicial', 'EXPENSE': 'Gasto', 'TRANSFER': 'Transferencia',
          'CARD_PAYMENT': 'Pago de tarjeta', 'CARD_INTEREST': 'Interés de tarjeta', 'REFUND': 'Reintegro',

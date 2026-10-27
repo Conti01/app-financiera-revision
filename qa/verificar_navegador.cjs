@@ -1,11 +1,11 @@
 // Playwright sólo de QA: instalado fuera del proyecto, en TEMP.
 const fs=require('fs'), path=require('path'), assert=require('assert/strict');
-const {chromium}=require(path.join(process.env.TEMP,'balance-fase3-browser','node_modules','playwright'));
-const axe=fs.readFileSync(path.join(process.env.TEMP,'balance-fase3-browser','node_modules','axe-core','axe.min.js'),'utf8');
+const {chromium}=require('playwright');
+const axe=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
 const cfg=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 const faults=[], results=[];
 async function main(){
-  const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
+  const browser=await chromium.launch({headless:true});
   try {
     const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'es-PY', reducedMotion:'reduce'});
     const page=await context.newPage();

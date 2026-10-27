@@ -9,8 +9,8 @@ from flask import abort, flash, g, redirect, render_template, request, session
 from markupsafe import Markup, escape
 from werkzeug.exceptions import HTTPException
 
-from conexion import obtener_conexion
-from finanzas import consultar
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import consultar
 
 
 def instalar_experiencia(app):
@@ -61,7 +61,7 @@ def instalar_experiencia(app):
                 session['_completed_operation'] = operation
                 return redirect(receipt['redirect_to'] or '/')
         if session.get('user_id') and request.endpoint != 'static':
-            from automatizacion import automatizar
+            from balance.domain.automation import automatizar
             try:
                 automatizar(session['user_id'])
             except Exception:

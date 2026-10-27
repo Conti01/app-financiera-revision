@@ -9,9 +9,9 @@ from urllib.parse import urlsplit
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from analitica import datos, eventos, movimientos, TIPOS
-from conexion import obtener_conexion
-from finanzas import (CENTAVO, CERO, asiento, consultar, cuenta_propia, dinero, estado_ciclos,
+from balance.domain.analytics import datos, eventos, movimientos, TIPOS
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import (CENTAVO, CERO, asiento, consultar, cuenta_propia, dinero, estado_ciclos,
                       estado_deuda, fecha, saldo_credito, sumar_meses, texto, transaccion, uid, ciclo)
 
 gestion = Blueprint('gestion', __name__)
@@ -208,7 +208,7 @@ def editar_factura(cur,bill_id):
 
 
 def mostrar_presupuesto():
-    from avanzado import obtener_categorias
+    from balance.web.advanced import obtener_categorias
     today=date.today();month=today.replace(day=1)
     try:
         selected=fecha(request.args.get('month', month.strftime('%Y-%m'))+'-01')
@@ -262,7 +262,7 @@ def mostrar_presupuesto():
 @gestion.route('/presupuesto/guardar',methods=['POST'])
 @escritura('/presupuesto')
 def guardar_presupuesto(cur):
-    from defensa import categorias_usuario
+    from balance.domain.defense import categorias_usuario
     if request.form.get('category_id') not in {c['id'] for c in categorias_usuario(usuario(), 'EXPENSE', cur=cur)}:
         raise ValueError('Active la categoría en Categorías antes de crear un presupuesto nuevo.')
     category=consultar(cur,"SELECT * FROM categories WHERE id=%s AND kind='EXPENSE' AND is_active=TRUE AND (user_id IS NULL OR user_id=%s)",(request.form.get('category_id'),usuario()),True)
@@ -371,7 +371,7 @@ def crear_vaquita(cur,group_id):
 
 @gestion.route('/vaquitas/<pool_id>')
 def detalle_vaquita(pool_id):
-    from avanzado import obtener_cuentas
+    from balance.web.advanced import obtener_cuentas
     cn=obtener_conexion();cur=cn.cursor(dictionary=True)
     try:
         pool=vaquita_propia(cur,pool_id);group=grupo_propio(cur,pool['group_id'])
@@ -578,7 +578,7 @@ def cancelar_deuda(cur,debt_id):
 
 @gestion.route('/movimientos/<tx_id>/editar')
 def formulario_editar(tx_id):
-    from avanzado import obtener_cuentas,obtener_categorias
+    from balance.web.advanced import obtener_cuentas,obtener_categorias
     tx=datos('SELECT * FROM financial_transactions WHERE id=%s AND user_id=%s AND voided_at IS NULL',(tx_id,usuario()),True)
     if not tx:abort(404,description='El movimiento no está disponible.')
     detail=datos('SELECT * FROM incomes WHERE transaction_id=%s',(tx_id,),True) if tx['type']=='INCOME' else datos('SELECT * FROM expenses WHERE transaction_id=%s',(tx_id,),True)
@@ -586,7 +586,7 @@ def formulario_editar(tx_id):
     entries=datos('SELECT ae.*,a.name FROM account_entries ae JOIN accounts a ON a.id=ae.account_id WHERE ae.transaction_id=%s',(tx_id,))
     pays=datos('SELECT ep.*,COALESCE(a.name,da.name,cc.name) source_name FROM expense_payments ep LEFT JOIN accounts a ON a.id=ep.account_id LEFT JOIN debit_cards dc ON dc.id=ep.debit_card_id LEFT JOIN accounts da ON da.id=dc.account_id LEFT JOIN credit_cards cc ON cc.id=ep.credit_card_id WHERE ep.expense_transaction_id=%s ORDER BY ep.id',(tx_id,))
     accounts=datos('SELECT id,name,status FROM accounts WHERE user_id=%s ORDER BY status,name',(usuario(),))
-    from defensa import categorias_usuario
+    from balance.domain.defense import categorias_usuario
     current_category=detail.get('category_id') if detail else None
     categories=[c for c in categorias_usuario(usuario(), 'INCOME' if tx['type']=='INCOME' else 'EXPENSE', todas=True) if c['available'] or c['id']==current_category]
     return render_template('movimiento_editar.html',tx=tx,detail=detail,transfer=transfer,entries=entries,payments=pays,cuentas=accounts,categorias=categories)
@@ -608,7 +608,7 @@ def editar_movimiento(cur,tx_id):
     if tx['type'] in {'INCOME','EXPENSE'}:
         table='incomes' if tx['type']=='INCOME' else 'expenses'
         old_category=consultar(cur,'SELECT category_id FROM '+table+' WHERE transaction_id=%s',(tx_id,),True)['category_id']
-        from defensa import categorias_usuario
+        from balance.domain.defense import categorias_usuario
         allowed={c['id'] for c in categorias_usuario(usuario(), 'INCOME' if tx['type']=='INCOME' else 'EXPENSE', cur=cur)}
         if request.form.get('category_id')!=old_category and request.form.get('category_id') not in allowed:
             raise ValueError('Seleccione una categoría activa. Puede conservar la categoría histórica original.')

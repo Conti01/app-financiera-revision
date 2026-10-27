@@ -1,0 +1,15 @@
+{
+  "name": "balance-qa",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dom": "node verificar_formularios.cjs",
+    "defense": "node verificar_defensa_ui.cjs",
+    "amounts": "node verificar_importes.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "playwright": "^1.55.0",
+    "axe-core": "^4.10.3"
+  }
+}

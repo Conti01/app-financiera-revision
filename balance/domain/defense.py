@@ -3,15 +3,15 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
-from conexion import obtener_conexion
-from finanzas import CENTAVO, CERO, consultar, dinero, fecha, sumar_meses, uid
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import CENTAVO, CERO, consultar, dinero, fecha, sumar_meses, uid
 
 
 def preparar_esquema():
     cn = obtener_conexion()
     try:
         cur = cn.cursor()
-        source = Path(__file__).with_name('migracion_defensa.sql').read_text(encoding='utf-8')
+        source = Path(__file__).resolve().parents[2] / 'database' / 'migrations' / '003_defensa.sql'.read_text(encoding='utf-8')
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('--'))
         for statement in source.split(';'):
             if statement.strip():

@@ -1,10 +1,10 @@
 // Interfaz contra la base temporal de verificar_defensa.py.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(os.tmpdir(),'balance-fase3-browser/node_modules/playwright'));
+const {chromium}=require('playwright');
 async function main(){
   const config=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
-  const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
+  const browser=await chromium.launch({headless:true});
   try{
     const page=await browser.newPage({viewport:{width:1440,height:1100}}),faults=[];
     page.on('pageerror',e=>faults.push(e.message));

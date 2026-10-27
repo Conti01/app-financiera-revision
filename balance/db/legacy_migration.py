@@ -2,8 +2,8 @@
 from datetime import timedelta
 import json
 
-from conexion import obtener_conexion
-from finanzas import CERO, consultar, ciclo, uid
+from balance.db.connection import obtener_conexion
+from balance.domain.finance import CERO, consultar, ciclo, uid
 
 
 def migrar_planes_legacy():

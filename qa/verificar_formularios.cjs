@@ -4,9 +4,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {JSDOM}=require(path.join(os.tmpdir(),'balance-fase2-dom-tests/node_modules/jsdom'));
-const code=fs.readFileSync(path.join(__dirname,'static/js/app.js'),'utf8');
-const fixture=name=>fs.readFileSync(path.join(__dirname,'backups',name),'utf8');
+const {JSDOM}=require('jsdom');
+const code=fs.readFileSync(path.join(__dirname,'..','static','js','app.js'),'utf8');
+const fixture=name=>fs.readFileSync(path.join(__dirname,'..','backups',name),'utf8');
 const normal=fixture('fase2_formulario_prueba.html');
 
 function dom(html,storage={},completed=null){

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import re
 import subprocess
@@ -14,13 +15,13 @@ from uuid import uuid4
 
 import mysql.connector
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'backups' / 'fase3'
 BASE = 'http://127.0.0.1:5001'
 
 
 def seed():
-    import verificar_fase1 as helper
+    import tests.verificar_fase1 as helper
     helper.BASE = BASE
     original = helper.Cliente.pedir
 
@@ -51,7 +52,7 @@ def seed():
             'credit_limit': '5000000', 'annual_interest_rate': '24', 'closing_day': '25', 'due_day': '5', 'status': 'ACTIVE'})
     card = one('SELECT id FROM credit_cards WHERE user_id=%s', (user,))['id']
     today = date.today()
-    from finanzas import sumar_meses
+    from balance.domain.finance import sumar_meses
     for index in range(-5, 1):
         on = min(today, sumar_meses(today.replace(day=1), index) + timedelta(days=9)).isoformat()
         c.pedir('/ingresos', {'account_id': cash, 'category_id': inc, 'amount': str(4000000 + index * 100000),
@@ -93,16 +94,27 @@ def seed():
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     db = 'app_finanzas_pruebas_fase3_' + uuid4().hex[:10]
-    admin = mysql.connector.connect(host='127.0.0.1', user='root', password='')
+    admin = mysql.connector.connect(host=os.environ.get('DB_HOST','127.0.0.1'),
+                                    port=int(os.environ.get('DB_PORT','3306')),
+                                    user=os.environ.get('DB_USER','root'),
+                                    password=os.environ.get('DB_PASSWORD',''))
     server = log = None
-    dump_command = ['C:/xampp/mysql/bin/mysqldump.exe', '--host=127.0.0.1', '--user=root', '--no-create-info',
-                    '--skip-comments', '--skip-extended-insert', '--order-by-primary', 'app_finanzas']
-    before = subprocess.run(dump_command, check=True, capture_output=True).stdout
+    dump=shutil.which('mariadb-dump') or shutil.which('mysqldump')
+    mysql_cli=shutil.which('mariadb') or shutil.which('mysql')
+    if not dump or not mysql_cli:
+        raise RuntimeError('Instale el cliente MariaDB para las pruebas.')
+    args=['--host='+os.environ.get('DB_HOST','127.0.0.1'),
+          '--port='+os.environ.get('DB_PORT','3306'),
+          '--user='+os.environ.get('DB_USER','root'),'--default-character-set=utf8mb4']
+    mysql_env={**os.environ,'MYSQL_PWD':os.environ.get('DB_PASSWORD','')}
+    source=os.environ.get('DB_NAME','app_finanzas')
+    dump_command=[dump,*args,'--no-create-info','--skip-comments',
+                  '--skip-extended-insert','--order-by-primary',source]
+    before=subprocess.run(dump_command,env=mysql_env,check=True,capture_output=True).stdout
     try:
         cur = admin.cursor(); cur.execute('CREATE DATABASE `' + db + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'); cur.close()
-        shape = subprocess.run(['C:/xampp/mysql/bin/mysqldump.exe', '--host=127.0.0.1', '--user=root', '--no-data',
-                                '--default-character-set=utf8mb4', 'app_finanzas'], check=True, capture_output=True).stdout
-        subprocess.run(['C:/xampp/mysql/bin/mysql.exe', '--host=127.0.0.1', '--user=root', db], input=shape, check=True)
+        shape=subprocess.run([dump,*args,'--no-data',source],env=mysql_env,check=True,capture_output=True).stdout
+        subprocess.run([mysql_cli,*args,db],env=mysql_env,input=shape,check=True)
         os.environ['DB_NAME'] = db
         env = {**os.environ, 'FLASK_DEBUG': '0', 'PYTHONIOENCODING': 'utf-8'}
         log = (OUT / 'flask-pruebas.log').open('w', encoding='utf-8')
@@ -116,10 +128,10 @@ def main():
             except (URLError, TimeoutError): time.sleep(.2)
         else: raise RuntimeError('Flask de prueba no responde')
         seed()
-        from verificar_fase1 import uno, saldo
+        from tests.verificar_fase1 import uno, saldo
         config = json.loads((OUT / 'contexto.json').read_text(encoding='utf-8'))
         balance_before = saldo(config['cash'])
-        subprocess.run(['node', str(ROOT / 'verificar_navegador.cjs'), str(OUT / 'contexto.json')], check=True)
+        subprocess.run(['node', str(ROOT / 'qa' / 'verificar_navegador.cjs'), str(OUT / 'contexto.json')], check=True)
         from decimal import Decimal
         assert saldo(config['cash']) == balance_before - Decimal('52.37')
         assert uno('SELECT COUNT(*) n FROM financial_transactions WHERE user_id=%s AND description=%s',
@@ -137,7 +149,7 @@ def main():
         if log: log.close()
         assert re.fullmatch(r'app_finanzas_pruebas_fase3_[a-f0-9]{10}', db)
         cur = admin.cursor(); cur.execute('DROP DATABASE `' + db + '`'); cur.close(); admin.close()
-        after = subprocess.run(dump_command, check=True, capture_output=True).stdout
+        after = subprocess.run(dump_command,env=mysql_env,check=True,capture_output=True).stdout
         def inserts(value): return b'\n'.join(line for line in value.splitlines() if line.startswith(b'INSERT INTO'))
         assert hashlib.sha256(inserts(before)).digest() == hashlib.sha256(inserts(after)).digest(), 'Los datos reales cambiaron durante QA'
         print('Esquema temporal eliminado. Datos reales sin cambios (SHA-256).', flush=True)

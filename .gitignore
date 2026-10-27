@@ -3,21 +3,15 @@ __pycache__/
 *.pyc
 .secret_key
 .env
+.idea/
 backups/
 *.log
-
-# Archivos generados y material local
-DS_Store
 .DS_Store
 ._*
-# Alias binario antiguo de macOS; el esquema real es Database_MariaDB_XAMPP.sql
-Database.sql
-Referencias/
-archivos-locales/
-entrega/
 *.zip
+node_modules/
 .pytest_cache/
 .coverage
 htmlcov/
 tmp/
-node_modules/
+entrega/

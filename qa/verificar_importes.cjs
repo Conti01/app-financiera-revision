@@ -1,8 +1,8 @@
 // QA en un navegador real, con formularios aislados: no escribe en la base de datos.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {chromium}=require(path.join(os.tmpdir(),'balance-fase3-browser/node_modules/playwright'));
-const code=fs.readFileSync(path.join(__dirname,'static/js/app.js'),'utf8');
+const {chromium}=require('playwright');
+const code=fs.readFileSync(path.join(__dirname,'..','static','js','app.js'),'utf8');
 const names=['amount','payment_amount','initial_balance','original_amount','expected_amount','target_amount','credit_limit','monthly_income','loan_installment_amount'];
 const fixture=`<!doctype html><html><body data-user="test" data-path="/prueba-formato">
 <form method="post" action="/prueba-formato">
@@ -14,7 +14,7 @@ ${names.map(name=>`<input type="number" name="${name}" step="0.01" ${name==='amo
 <button type="submit">Guardar</button></form><script>${code}</script></body></html>`;
 
 async function main(){
-  const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
+  const browser=await chromium.launch({headless:true});
   try{
     const page=await browser.newPage();
     const faults=[];page.on('pageerror',error=>faults.push(error.message));

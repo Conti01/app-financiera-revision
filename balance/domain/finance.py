@@ -261,7 +261,7 @@ def estado_deuda(cur, debt_id, user, on=None, bloquear=False):
     payments = consultar(cur, '''SELECT dp.*,DATE(ft.occurred_at) payment_date FROM debt_payments dp
  JOIN financial_transactions ft ON ft.id=dp.transaction_id WHERE dp.debt_id=%s AND ft.voided_at IS NULL ORDER BY ft.occurred_at,dp.payment_order''', (debt_id,))
     debt['payments'] = payments
-    from defensa import estado_plan
+    from balance.domain.defense import estado_plan
     paid = sum((p['amount'] for p in payments if p['payment_date'] <= on), CERO)
     schedule = estado_plan(cur, debt_id, paid, on, debt['status'] == 'CANCELLED')
     if schedule:

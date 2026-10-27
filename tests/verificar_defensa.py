@@ -7,8 +7,8 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
-import verificar_fase1 as base
-import verificar_fase2 as suite
+import tests.verificar_fase1 as base
+import tests.verificar_fase2 as suite
 
 
 def probar():
@@ -35,8 +35,8 @@ def probar():
     today = date.today(); when = today.isoformat()
     inc = one("SELECT id FROM categories WHERE user_id IS NULL AND kind='INCOME' LIMIT 1")['id']
     exp = one("SELECT id FROM categories WHERE user_id IS NULL AND kind='EXPENSE' LIMIT 1")['id']
-    from conexion import obtener_conexion
-    from finanzas import estado_deuda
+    from balance.db.connection import obtener_conexion
+    from balance.domain.finance import estado_deuda
 
     def state(debt):
         cn = obtener_conexion(); cur = cn.cursor(dictionary=True)
@@ -74,7 +74,7 @@ def probar():
     assert balance(bank) == 6000000
     c.pedir('/'); assert '₲ 6.000.000' in c.last_html
     # El capital recibido no debe aparecer como ingreso ni gasto económico.
-    from analitica import eventos
+    from balance.domain.analytics import eventos
     assert eventos(user, today, today+timedelta(days=1)) == []
     other.pedir('/deudas/'+debt['id']+'/cancelar', {}, error=True)
     assert state(debt['id'])['pending'] == 6600000
@@ -126,7 +126,7 @@ def probar():
     suite.ok('Categorías por usuario, historia intacta y correcciones que respetan saldo disponible')
 
     # El día 31 se conserva al pasar por febrero y la última cuota ajusta centavos.
-    from defensa import plan_cuotas
+    from balance.domain.defense import plan_cuotas
     plan=plan_cuotas({'repayment_mode':'FIXED','loan_installment_count':'3','loan_installment_amount':'40',
                      'loan_frequency':'MONTHLY','first_due_on':'2028-01-31'}, Decimal('100'),date(2028,1,1))
     assert [i['due_on'] for i in plan]==[date(2028,1,31),date(2028,2,29),date(2028,3,31)]
@@ -139,7 +139,7 @@ def probar():
     email=one('SELECT email FROM users WHERE id=%s',(user,))['email']
     config={'base':suite.BASE,'email':email,'password':'PruebaFase1-2026','output':str(output.resolve())}
     (output/'contexto.json').write_text(json.dumps(config),encoding='utf-8')
-    subprocess.run(['node','verificar_defensa_ui.cjs',str(output/'contexto.json')],check=True)
+    subprocess.run(['node','qa/verificar_defensa_ui.cjs',str(output/'contexto.json')],check=True)
     suite.ok('Interfaz real, formularios, móvil y capturas del manual')
 
 

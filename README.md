@@ -1,80 +1,78 @@
-# Balance — Finanzas personales
+# Balance — Finanzas personales (versión defensa)
 
-Aplicación local de finanzas personales con Flask y MariaDB/XAMPP. Permite gestionar cuentas, ingresos, gastos, tarjetas, presupuestos, deudas, metas, grupos y reportes CSV/PDF.
+Trabajo universitario desarrollado con **Flask y MariaDB**. Esta rama conserva las funcionalidades de la actualización del 27/10/2026: préstamos con cuotas pactadas, categorías configurables, saldos no negativos y material para la defensa.
 
-## Requisitos
+## Estructura
 
-- Python 3.14 (versión usada en este proyecto).
-- MariaDB, disponible por ejemplo con XAMPP.
-- Las dependencias de `requirements.txt`.
+- `app.py`: inicio local desde PyCharm o terminal.
+- `balance/application.py`: aplicación Flask y rutas principales.
+- `balance/db/`: conexión y migraciones Python de datos históricos.
+- `balance/domain/`: finanzas, análisis, automatización y cuotas (`defense.py`).
+- `balance/web/`: rutas de gestión y seguridad de formularios.
+- `database/schema.sql` y `database/migrations/`: definición y ampliaciones SQL.
+- `templates/`, `static/`: interfaz HTML, CSS y JavaScript.
+- `tests/`, `qa/`: suites HTTP/SQL y pruebas del navegador.
+- `docs/`: manual, capturas y guía de exposición.
+- `output/pdf/Manual_de_usuario_Balance.pdf`: manual PDF servido por Flask.
 
-## Instalación en Windows
+## Instalación en CachyOS (terminal Fish)
 
-Desde PowerShell, en la carpeta del proyecto:
-
-```powershell
+```fish
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+source .venv/bin/activate.fish
+python -m pip install -r requirements.txt
 ```
 
-Con MariaDB iniciado, abrir su consola (en XAMPP, `C:\xampp\mysql\bin\mysql.exe -u root -p`) y ejecutar estos comandos. Reemplazar las rutas por la ubicación del proyecto, usando `/`:
+Para crear las tablas, conectarse a MariaDB e importar **en este orden**:
 
 ```sql
-CREATE DATABASE app_finanzas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE app_finanzas;
-SET NAMES utf8mb4;
-SOURCE C:/ruta/al/proyecto/Database_MariaDB_XAMPP.sql;
-SOURCE C:/ruta/al/proyecto/migracion_fase2.sql;
-SOURCE C:/ruta/al/proyecto/migracion_defensa.sql;
+SOURCE /ruta/absoluta/database/schema.sql;
+SOURCE /ruta/absoluta/database/migrations/002_fase2.sql;
+SOURCE /ruta/absoluta/database/migrations/003_defensa.sql;
 ```
 
-Importar primero el esquema y después la migración, en una base nueva. Para una base existente, conservar sus datos y seguir las migraciones correspondientes.
+Si `app_finanzas` aún no existe, crearla con `CREATE DATABASE app_finanzas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`.
 
-Configurar la conexión mediante variables de entorno si difiere de los valores locales predeterminados:
+La aplicación utiliza variables `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` (valores por defecto: 127.0.0.1, 3306, root, contraseña vacía, app_finanzas). No carga un archivo `.env` automáticamente.
 
-```powershell
-$env:DB_HOST = "127.0.0.1"
-$env:DB_PORT = "3306"
-$env:DB_USER = "root"
-$env:DB_PASSWORD = "tu_clave_local"
-$env:DB_NAME = "app_finanzas"
-.\.venv\Scripts\python.exe app.py
+```fish
+set -x DB_HOST 127.0.0.1
+set -x DB_PORT 3306
+set -x DB_USER balance_app
+set -x DB_PASSWORD 'tu_clave_local'
+set -x DB_NAME app_finanzas
+python app.py
 ```
 
-Abrir http://127.0.0.1:5000. Se puede registrar una cuenta o usar la cuenta de demostración local: `demo@app-finanzas.local`, contraseña `demo1234`.
+Abrir http://127.0.0.1:5000. Cuenta demo local: `demo@app-finanzas.local` / `demo1234`.
 
-## Versión para la defensa
+## QA
 
-Consultar `MANUAL_USUARIO.md`, `output/pdf/Manual_de_usuario_Balance.pdf`, `GUIA_DEFENSA.md` y `ESTADO_DEFENSA.md`. El manual también está disponible dentro de la aplicación en **Manual de uso**.
+Las pruebas requieren MariaDB y permisos para crear y eliminar **bases temporales de prueba**. Ejecutar desde la raíz, una suite por vez:
 
-La versión agrega cuotas acordadas de préstamos, anulación directa con reversión del depósito, acuerdos cerrados consultables, disponibilidad de categorías por usuario y guía de primer uso. Todas las cuentas requieren saldo disponible para realizar salidas; no se implementan sobregiros. Los saldos iniciales nuevos no pueden ser negativos.
+```fish
+python -m tests.verificar_fase2
+python -m tests.verificar_fase3
+python -m tests.verificar_defensa
+```
 
-El paquete actualizado es `entrega/Balance_defensa_2026-10-27.zip`.
+Para las pruebas JS (requieren Node y Chromium):
 
-`migracion_defensa.sql` crea dos tablas adicionales y conserva los registros anteriores. La aplicación también asegura esas tablas al iniciarse. Los préstamos existentes mantienen su modalidad de interés diario; los planes de cuotas se eligen al registrar un nuevo acuerdo.
+```fish
+cd qa
+npm install
+npx playwright install chromium
+cd ..
+node qa/verificar_importes.cjs
+```
 
-Las cuotas acordadas registran cantidad, importe, frecuencia y primer vencimiento. El importe total pactado incluye la financiación; no se le suma otra tasa. El capital se reparte proporcionalmente, con ajuste final de centavos. No se calcula mora automática ni amortización bancaria francesa/alemana.
+Las suites antiguas dependían de Windows y fueron adaptadas para Linux. La reorganización debe validarse de extremo a extremo con MariaDB en CachyOS; la compilación Python y sintaxis JS no sustituyen esa prueba.
 
-Pruebas nuevas: `python verificar_defensa.py` (HTTP, SQL y navegador en una base temporal). Ejecutar las suites de integración de una en una porque utilizan el puerto 5001. `generar_manual.py` regenera el PDF con ReportLab y las fuentes Segoe UI de Windows; las capturas sintéticas están en `docs/capturas/`.
+Para regenerar el manual en PDF (necesita las fuentes DejaVu Sans):
 
-La aplicación genera `.secret_key` automáticamente. También admite la variable de entorno `SECRET_KEY`. Las variables se leen del entorno del proceso; el proyecto no carga archivos `.env` automáticamente.
+```fish
+python tools/generar_manual.py
+```
 
-## Archivos para GitHub
-
-Versionar el código Python, `templates/`, `static/`, los scripts SQL de estructura y migración, las pruebas, la documentación, `requirements.txt` y `.gitignore`.
-
-Los entornos virtuales, claves, registros, respaldos, referencias y ZIP quedan excluidos mediante `.gitignore`. No hace falta subir dependencias comprimidas: se instalan con `pip`.
-
-El único paquete de entrega es `entrega/Balance_defensa_2026-10-27.zip`. Para compartir el código, extraerlo y subir su contenido, incluyendo `.gitignore`.
-
-La limpieza del 27/10/2026 retiró el entorno de macOS, referencias, respaldos anteriores, registros, temporales, informes históricos y el paquete viejo. Se conservaron en un respaldo externo dentro de `Documentos/Respaldos app financiera/`, con un manifiesto y verificación de cantidades y tamaños. `ESTADO_DEFENSA.md` es el informe vigente.
-
-El entorno `.venv` y la clave `.secret_key` se conservan para ejecutar la aplicación local y mantener sus sesiones. El servidor iniciado tras la limpieza escribe sus registros en `%LOCALAPPDATA%/Balance/logs/`.
-
-## Verificaciones existentes
-
-`verificar_fase1.py`, `verificar_fase2.py` y `verificar_fase3.py` contienen pruebas funcionales y de integración. Revisar sus requisitos antes de ejecutarlas: algunas dependen de MariaDB/XAMPP, rutas locales de Windows y herramientas de navegador instaladas en `%TEMP%`.
-
-`verificar_fase2.py` genera los HTML de prueba en `backups/` que necesita `verificar_formularios.cjs`. Ejecutar esa fase antes de la comprobación de formularios. Las pruebas regeneran sus capturas y archivos temporales; esos resultados no forman parte de la entrega.
-
-El servidor se inicia en `127.0.0.1`; estas instrucciones describen el uso local del proyecto.
+La rama `main` y la primera `refactor/estructura-modular` siguen intactas. La cuenta demo y todas las funciones son locales y educativas.
