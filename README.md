@@ -1,68 +1,100 @@
 # Balance — Finanzas personales
 
-Aplicación local de finanzas personales con Flask y MariaDB/XAMPP. Permite gestionar cuentas, ingresos, gastos, tarjetas, presupuestos, deudas, metas, grupos y reportes CSV/PDF.
+Aplicación universitaria **local** de finanzas personales con Python 3.14, Flask 3.1 y MariaDB. Gestiona cuentas, ingresos, gastos, tarjetas, deudas, presupuestos, metas, grupos y reportes CSV/PDF.
 
-## Requisitos
+## Organización
 
-- Python 3.14 (versión usada en este proyecto).
-- MariaDB, disponible por ejemplo con XAMPP.
-- Las dependencias de `requirements.txt`.
-
-## Instalación en Windows
-
-Desde PowerShell, en la carpeta del proyecto:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```text
+app.py                              Punto de entrada (PyCharm y terminal)
+balance/
+  application.py                    Flask: rutas principales, login, registro
+  db/
+    connection.py                   Conexión y commits en MariaDB
+    legacy_migration.py             Corrección de planes heredados
+  domain/
+    finance.py                      Cálculos, movimientos, tarjetas y préstamos
+    analytics.py                    Dashboard, historial y reportes
+    automation.py                   Facturas y cierres de crédito
+  web/
+    advanced.py                     Funciones avanzadas / rutas
+    management.py                   Ediciones, anulaciones, grupos y exportación
+    experience.py                   Formularios, CSRF, idempotencia, errores
+database/
+  schema.sql                        Esquema principal
+  migrations/002_fase2.sql          Ampliaciones SQL
+templates/                          Plantillas Jinja2
+static/                             CSS y JavaScript
+tests/                              Pruebas Python HTTP / MariaDB
+qa/                                 Pruebas DOM y navegador (Node.js)
+docs/                               Roadmap e informes originales
+requirements.txt
 ```
 
-Con MariaDB iniciado, abrir su consola (en XAMPP, `C:\xampp\mysql\bin\mysql.exe -u root -p`) y ejecutar estos comandos. Reemplazar las rutas por la ubicación del proyecto, usando `/`:
+Los nombres de los endpoints Flask se conservan: `app.py` sigue exponiendo `app` y permite ejecutar la aplicación normalmente. La reorganización no pretende modificar las reglas financieras.
+
+## Configuración en CachyOS
+
+**Requisitos:** Python 3.14, MariaDB (servidor y cliente) y paquetes de `requirements.txt`.
+
+Desde la **raíz del repositorio**, en la terminal Fish integrada de PyCharm:
+
+```fish
+python -m venv .venv
+source .venv/bin/activate.fish
+python -m pip install -r requirements.txt
+```
+
+La base de datos se crea desde la consola de MariaDB, importando primero el esquema y después su migración:
 
 ```sql
 CREATE DATABASE app_finanzas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE app_finanzas;
-SET NAMES utf8mb4;
-SOURCE C:/ruta/al/proyecto/Database_MariaDB_XAMPP.sql;
-SOURCE C:/ruta/al/proyecto/migracion_fase2.sql;
+SOURCE /ruta/absoluta/app-financiera/database/schema.sql;
+SOURCE /ruta/absoluta/app-financiera/database/migrations/002_fase2.sql;
 ```
 
-Importar primero el esquema y después la migración, en una base nueva. Para una base existente, conservar sus datos y seguir las migraciones correspondientes.
+Para configurar la conexión por variables de entorno en Fish:
 
-Configurar la conexión mediante variables de entorno si difiere de los valores locales predeterminados:
-
-```powershell
-$env:DB_HOST = "127.0.0.1"
-$env:DB_PORT = "3306"
-$env:DB_USER = "root"
-$env:DB_PASSWORD = "tu_clave_local"
-$env:DB_NAME = "app_finanzas"
-.\.venv\Scripts\python.exe app.py
+```fish
+set -x DB_HOST 127.0.0.1
+set -x DB_PORT 3306
+set -x DB_USER root
+set -x DB_PASSWORD 'contraseña-local'
+set -x DB_NAME app_finanzas
+python app.py
 ```
 
-Abrir http://127.0.0.1:5000. Se puede registrar una cuenta o usar la cuenta de demostración local: `demo@app-finanzas.local`, contraseña `demo1234`.
+Los valores predeterminados son `127.0.0.1:3306`, usuario `root`, contraseña vacía y `app_finanzas`. También se admite `SECRET_KEY`, aunque el programa genera `.secret_key` local automáticamente. No carga `.env` por sí solo.
 
-La aplicación genera `.secret_key` automáticamente. También admite la variable de entorno `SECRET_KEY`. Las variables se leen del entorno del proceso; el proyecto no carga archivos `.env` automáticamente.
+Abrir [http://127.0.0.1:5000](http://127.0.0.1:5000). Cuenta de demostración local: `demo@app-finanzas.local` / `demo1234`.
 
-## Archivos para GitHub
+## Pruebas
 
-Versionar el código Python, `templates/`, `static/`, los scripts SQL de estructura y migración, las pruebas, la documentación, `requirements.txt` y `.gitignore`.
+Las pruebas de integración utilizan una **base temporal**; requieren MariaDB local, el cliente `mariadb` y `mariadb-dump` (o `mysql` y `mysqldump`) disponibles en PATH, y permisos para crear y eliminar bases temporales:
 
-Los entornos virtuales, claves, registros, respaldos, referencias y ZIP quedan excluidos mediante `.gitignore`. No hace falta subir dependencias comprimidas: se instalan con `pip`.
+```fish
+python -m tests.verificar_fase2
+python -m tests.verificar_fase3
+```
 
-La limpieza del 27/10/2026 deja dos archivos locales:
+Las pruebas crean bases de nombre `app_finanzas_pruebas_fase2_*` o `app_finanzas_pruebas_fase3_*` y las eliminan al terminar. **No ejecutar con una base importante.** La fase 1 se incluye dentro de la regresión de fase 2.
 
-- `entrega/finanzas-github.zip`: copia del proyecto preparada para compartir. Para subirlo a un repositorio, extraerlo y subir su contenido, incluyendo `.gitignore`.
-- `archivos-locales/respaldos-y-referencias-20261027.zip`: respaldo del material anterior, referencias y evidencias. Conservar localmente; puede contener datos de la aplicación.
+Las pruebas JavaScript se instalaron en `qa/` para evitar dependencias temporales de Windows:
 
-Los informes `FASE*_ESTADO.md` y `ROADMAP.md` documentan verificaciones históricas; sus rutas de evidencias originales se encuentran en el ZIP local.
+```fish
+cd qa
+npm install
+npx playwright install chromium
+cd ..
+```
 
-Los originales de respaldos, referencias y archivos obsoletos permanecen en la carpeta local porque la política de ejecución bloqueó su borrado. Se excluyen del paquete para GitHub; el ZIP local se verificó comparando SHA-256 de cada archivo.
+`node qa/verificar_formularios.cjs` utiliza capturas HTML de `backups/` generadas por la fase 2. La fase 3 inicia automáticamente la prueba de navegador `qa/verificar_navegador.cjs`.
 
-## Verificaciones existentes
+**Estado:** estructura e imports reorganizados. Falta ejecutar y comprobar las pruebas en CachyOS con una instalación local de MariaDB. Las referencias originales a Windows y XAMPP se archivaron en `docs/history/`.
 
-`verificar_fase1.py`, `verificar_fase2.py` y `verificar_fase3.py` contienen pruebas funcionales y de integración. Revisar sus requisitos antes de ejecutarlas: algunas dependen de MariaDB/XAMPP, rutas locales de Windows y herramientas de navegador instaladas en `%TEMP%`.
+## Documentación y límites
 
-`verificar_fase2.py` genera los HTML de prueba en `backups/` que necesita `verificar_formularios.cjs`. Ejecutar esa fase antes de la comprobación de formularios en una instalación nueva. Los HTML ya generados se conservan localmente.
-
-El servidor se inicia en `127.0.0.1`; estas instrucciones describen el uso local del proyecto.
+- [Roadmap e historial](docs/ROADMAP.md) y [estados de fases anteriores](docs/history/).
+- Sólo se registran operaciones en PYG; no hay conversión de monedas.
+- Fórmulas de intereses simplificadas para fines académicos, no conciliación bancaria real.
+- `.venv/`, `.secret_key`, respaldos, registros y material local están excluidos de Git.
