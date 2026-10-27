@@ -214,6 +214,7 @@ def run_tests():
 
     # Usuario dedicado para avanzar el reloj sin afectar los demás casos.
     auto,auto_user,auto_cash=fresh()
+    income(auto,auto_cash,1000,'Fondos para pagar facturas de prueba')
     auto.pedir('/facturas',{'name':'Regla día 31','category_id':expense_cat,'frequency':'MONTHLY','expected_amount':'100','next_due_on':f'{TODAY.year}-01-31'})
     rule=one("SELECT id FROM recurring_rules WHERE user_id=%s AND name='Regla día 31'",(auto_user,))['id']
     generated=sql('SELECT id,due_on FROM bills WHERE recurring_rule_id=%s ORDER BY due_on',(rule,))
@@ -255,7 +256,9 @@ def run_tests():
             try:client.pedir(route)
             except HTTPError as error:assert error.code==404
             else:raise AssertionError('Grupo privado expuesto')
-    for client,account in [(owner,owner_cash),(member,member_cash)]:client.pedir('/vaquitas/'+pool+'/aportar',{'account_id':account,'amount':'500.01','occurred_at':TODAY.isoformat(),'action':'contribute'})
+    for client,account in [(owner,owner_cash),(member,member_cash)]:
+        income(client,account,1000,'Fondos para aportar a la vaquita')
+        client.pedir('/vaquitas/'+pool+'/aportar',{'account_id':account,'amount':'500.01','occurred_at':TODAY.isoformat(),'action':'contribute'})
     owner.pedir('/vaquitas/'+pool+'/gastar',{'amount':'100.01','description':'Gasto repartido','occurred_at':TODAY.isoformat(),'participants':[owner_id,member_id]})
     shared=one('SELECT id,transaction_id FROM pool_expenses WHERE pool_id=%s',(pool,))
     assert scalar('SELECT SUM(amount) n FROM pool_expense_shares WHERE pool_expense_id=%s',(shared['id'],))==Decimal('100.01')
@@ -266,7 +269,7 @@ def run_tests():
     owner.pedir('/vaquitas/'+pool+'/estado',{'status':'CLOSED'},error=True)
     member.pedir('/vaquitas/'+pool+'/gastar',{'amount':'10','description':'Sin permiso','occurred_at':TODAY.isoformat()},error=True)
     member.pedir('/vaquitas/'+pool+'/aportar',{'account_id':member_cash,'amount':'100','occurred_at':TODAY.isoformat(),'action':'withdraw'})
-    assert balance(member_cash)==Decimal('-400.01')
+    assert balance(member_cash)==Decimal('599.99')
     assert sum(e['amount'] for e in eventos(owner_id,TODAY,TODAY+timedelta(days=1)) if e['kind']=='expense') in {Decimal('50.00'),Decimal('50.01')}
     owner.pedir('/movimientos/'+shared['transaction_id']+'/anular',{'reason':'Reponer fondo compartido'})
     owner.pedir('/vaquitas/'+pool)

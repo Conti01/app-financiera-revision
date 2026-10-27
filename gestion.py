@@ -148,6 +148,20 @@ def editar_categoria(cur, category_id):
     if not category:
         raise ValueError('Sólo puede editar sus categorías propias.')
     cur.execute('UPDATE categories SET name=%s,is_active=%s WHERE id=%s', (texto(request.form.get('name'),80), request.form.get('is_active')=='1', category_id))
+    cur.execute('DELETE FROM user_category_settings WHERE user_id=%s AND category_id=%s', (usuario(),category_id))
+    return '/categorias'
+
+
+@gestion.route('/categorias/<category_id>/disponibilidad', methods=['POST'])
+@escritura('/categorias')
+def disponibilidad_categoria(cur, category_id):
+    category = consultar(cur, 'SELECT * FROM categories WHERE id=%s AND (user_id IS NULL OR user_id=%s)', (category_id, usuario()), True)
+    if not category:
+        raise ValueError('La categoría no está disponible para este usuario.')
+    enabled = request.form.get('enabled') == '1'
+    if category['user_id']:
+        cur.execute('UPDATE categories SET is_active=%s WHERE id=%s', (enabled, category_id))
+    cur.execute('INSERT INTO user_category_settings (user_id,category_id,is_enabled) VALUES (%s,%s,%s) ON DUPLICATE KEY UPDATE is_enabled=VALUES(is_enabled)', (usuario(),category_id,enabled))
     return '/categorias'
 
 
@@ -221,8 +235,15 @@ def mostrar_presupuesto():
     try:
         cards=consultar(cur,"SELECT id FROM credit_cards WHERE user_id=%s AND status<>'ARCHIVED'",(usuario(),))
         quotas=sum((c['pending'] for card in cards for c in estado_ciclos(cur,card['id']) if c['due_on']<=today+timedelta(days=30)),CERO)
-        debt_rows=consultar(cur,"SELECT id FROM debts WHERE created_by_user_id=%s AND status='OPEN' AND (due_on IS NULL OR due_on<=%s)",(usuario(),today+timedelta(days=30)))
-        debts=sum((d['pending'] for row in debt_rows if (d:=estado_deuda(cur,row['id'],usuario()))['payable']),CERO)
+        debt_rows=consultar(cur,"SELECT id FROM debts WHERE created_by_user_id=%s AND status='OPEN'",(usuario(),))
+        debts=CERO
+        for row in debt_rows:
+            debt=estado_deuda(cur,row['id'],usuario())
+            if debt['payable']:
+                if debt['installments']:
+                    debts += sum((i['pending'] for i in debt['installments'] if i['due_on'] <= today+timedelta(days=30)), CERO)
+                elif debt['due_on'] is None or debt['due_on'] <= today+timedelta(days=30):
+                    debts += debt['pending']
     finally:cur.close();cn.close()
     variable=datos('''SELECT COALESCE(SUM(e.total_amount),0)/3 n FROM expenses e JOIN financial_transactions ft ON ft.id=e.transaction_id
  WHERE ft.user_id=%s AND ft.voided_at IS NULL AND ft.occurred_at>=%s AND ft.occurred_at<%s
@@ -241,6 +262,9 @@ def mostrar_presupuesto():
 @gestion.route('/presupuesto/guardar',methods=['POST'])
 @escritura('/presupuesto')
 def guardar_presupuesto(cur):
+    from defensa import categorias_usuario
+    if request.form.get('category_id') not in {c['id'] for c in categorias_usuario(usuario(), 'EXPENSE', cur=cur)}:
+        raise ValueError('Active la categoría en Categorías antes de crear un presupuesto nuevo.')
     category=consultar(cur,"SELECT * FROM categories WHERE id=%s AND kind='EXPENSE' AND is_active=TRUE AND (user_id IS NULL OR user_id=%s)",(request.form.get('category_id'),usuario()),True)
     if not category:raise ValueError('Seleccione una categoría de gasto válida.')
     month=fecha(request.form.get('month','')+'-01')
@@ -489,6 +513,10 @@ def auditar(cur,tx,action,snapshot,reversal=None):
 @gestion.route('/movimientos/<tx_id>/anular',methods=['POST'])
 @escritura('/historial')
 def anular_movimiento(cur,tx_id):
+    return anular_movimiento_contable(cur, tx_id)
+
+
+def anular_movimiento_contable(cur,tx_id):
     tx=consultar(cur,'SELECT * FROM financial_transactions WHERE id=%s AND user_id=%s AND voided_at IS NULL FOR UPDATE',(tx_id,usuario()),True)
     if not tx or tx['type']=='ADJUSTMENT':raise ValueError('Ese movimiento no está disponible para anular.')
     if request.form.get('revision') and request.form['revision']!=str(tx['revision']):
@@ -512,6 +540,12 @@ def anular_movimiento(cur,tx_id):
     shared=consultar(cur,'SELECT * FROM pool_expenses WHERE transaction_id=%s',(tx_id,),True)
     if shared:vaquita_propia(cur,shared['pool_id'],True)
     entries=consultar(cur,'SELECT * FROM account_entries WHERE transaction_id=%s',(tx_id,))
+    deltas={}
+    for entry in entries:
+        deltas[entry['account_id']]=deltas.get(entry['account_id'],CERO)-entry['amount']
+    for account, delta in sorted(deltas.items()):
+        if delta<0:
+            cuenta_propia(cur,account,usuario(),-delta)
     reason=texto(request.form.get('reason') or 'Anulación solicitada por el usuario',255,'El motivo')
     reverse=transaccion(cur,usuario(),'ADJUSTMENT',date.today(),'Contrapartida de '+tx_id)
     for entry in entries:asiento(cur,reverse,entry['account_id'],-entry['amount'])
@@ -534,7 +568,8 @@ def anular_movimiento(cur,tx_id):
 def cancelar_deuda(cur,debt_id):
     debt=estado_deuda(cur,debt_id,usuario(),bloquear=True)
     if debt['disbursement_transaction_id']:
-        raise ValueError('Este préstamo tiene una entrega registrada. Anule su movimiento desde el historial para conservar la contrapartida.')
+        anular_movimiento_contable(cur,debt['disbursement_transaction_id'])
+        return '/deudas'
     if consultar(cur,'SELECT dp.id FROM debt_payments dp JOIN financial_transactions ft ON ft.id=dp.transaction_id WHERE dp.debt_id=%s AND ft.voided_at IS NULL LIMIT 1',(debt_id,),True):
         raise ValueError('Anule primero los pagos asociados a esta deuda.')
     cur.execute("UPDATE debts SET status='CANCELLED' WHERE id=%s",(debt_id,))
@@ -551,7 +586,9 @@ def formulario_editar(tx_id):
     entries=datos('SELECT ae.*,a.name FROM account_entries ae JOIN accounts a ON a.id=ae.account_id WHERE ae.transaction_id=%s',(tx_id,))
     pays=datos('SELECT ep.*,COALESCE(a.name,da.name,cc.name) source_name FROM expense_payments ep LEFT JOIN accounts a ON a.id=ep.account_id LEFT JOIN debit_cards dc ON dc.id=ep.debit_card_id LEFT JOIN accounts da ON da.id=dc.account_id LEFT JOIN credit_cards cc ON cc.id=ep.credit_card_id WHERE ep.expense_transaction_id=%s ORDER BY ep.id',(tx_id,))
     accounts=datos('SELECT id,name,status FROM accounts WHERE user_id=%s ORDER BY status,name',(usuario(),))
-    categories=datos('SELECT * FROM categories WHERE kind=%s AND (user_id IS NULL OR user_id=%s) ORDER BY is_active DESC,name',('INCOME' if tx['type']=='INCOME' else 'EXPENSE',usuario()))
+    from defensa import categorias_usuario
+    current_category=detail.get('category_id') if detail else None
+    categories=[c for c in categorias_usuario(usuario(), 'INCOME' if tx['type']=='INCOME' else 'EXPENSE', todas=True) if c['available'] or c['id']==current_category]
     return render_template('movimiento_editar.html',tx=tx,detail=detail,transfer=transfer,entries=entries,payments=pays,cuentas=accounts,categorias=categories)
 
 
@@ -568,13 +605,25 @@ def editar_movimiento(cur,tx_id):
     if on>date.today():raise ValueError('La fecha no puede ser futura.')
     entries=consultar(cur,'SELECT * FROM account_entries WHERE transaction_id=%s ORDER BY id',(tx_id,))
     snapshot={'transaction':tx,'entries':entries}
+    if tx['type'] in {'INCOME','EXPENSE'}:
+        table='incomes' if tx['type']=='INCOME' else 'expenses'
+        old_category=consultar(cur,'SELECT category_id FROM '+table+' WHERE transaction_id=%s',(tx_id,),True)['category_id']
+        from defensa import categorias_usuario
+        allowed={c['id'] for c in categorias_usuario(usuario(), 'INCOME' if tx['type']=='INCOME' else 'EXPENSE', cur=cur)}
+        if request.form.get('category_id')!=old_category and request.form.get('category_id') not in allowed:
+            raise ValueError('Seleccione una categoría activa. Puede conservar la categoría histórica original.')
     if tx['type'] in {'INCOME','INITIAL_BALANCE'}:
         amount=dinero(request.form.get('amount'),positivo=tx['type']=='INCOME')
         if not amount:raise ValueError('El saldo inicial no puede ser cero. Puede anular el movimiento.')
+        if amount<0:raise ValueError('El saldo inicial no puede ser negativo.')
         if len(entries)!=1:raise ValueError('Este movimiento necesita revisión porque tiene varios asientos.')
         account=request.form.get('account_id')
         if account!=entries[0]['account_id'] or amount!=entries[0]['amount']:
             cuenta_propia(cur,account,usuario())
+            deltas={entries[0]['account_id']:-entries[0]['amount']}
+            deltas[account]=deltas.get(account,CERO)+amount
+            for account_id,delta in sorted(deltas.items()):
+                if delta<0:cuenta_propia(cur,account_id,usuario(),-delta)
         if tx['type']=='INCOME':
             category=consultar(cur,"SELECT id FROM categories WHERE id=%s AND kind='INCOME' AND (user_id IS NULL OR user_id=%s)",(request.form.get('category_id'),usuario()),True)
             if not category:raise ValueError('Seleccione una categoría de ingreso propia o del sistema.')

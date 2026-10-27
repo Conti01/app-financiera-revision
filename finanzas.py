@@ -90,11 +90,11 @@ def cuenta_propia(cur, account, user, salida=None):
         raise ValueError('Seleccione una cuenta activa propia.')
     if row['currency_code'] != 'PYG':
         raise ValueError('Esta versión registra operaciones en guaraníes; no realiza conversiones de moneda.')
-    if salida and row['type'] != 'CASH':
+    if salida:
         balance = consultar(cur, 'SELECT COALESCE(SUM(amount),0) n FROM account_entries WHERE account_id=%s', (account,), True)['n']
         reserved = consultar(cur, 'SELECT COALESCE(SUM(gr.amount_delta),0) n FROM goal_reservations gr JOIN saving_goals sg ON sg.id=gr.saving_goal_id WHERE sg.account_id=%s AND sg.is_active=TRUE', (account,), True)['n']
         if salida > balance - reserved:
-            raise ValueError('La cuenta no tiene saldo disponible suficiente. Revise sus reservas o utilice Efectivo si hay dinero por reponer.')
+            raise ValueError('La cuenta no tiene saldo disponible suficiente. Registre primero el ingreso o préstamo recibido, o libere las reservas. Esta cuenta no permite sobregiros.')
     return row
 
 
@@ -260,6 +260,19 @@ def estado_deuda(cur, debt_id, user, on=None, bloquear=False):
         raise ValueError('La deuda no existe o no le pertenece.')
     payments = consultar(cur, '''SELECT dp.*,DATE(ft.occurred_at) payment_date FROM debt_payments dp
  JOIN financial_transactions ft ON ft.id=dp.transaction_id WHERE dp.debt_id=%s AND ft.voided_at IS NULL ORDER BY ft.occurred_at,dp.payment_order''', (debt_id,))
+    debt['payments'] = payments
+    from defensa import estado_plan
+    paid = sum((p['amount'] for p in payments if p['payment_date'] <= on), CERO)
+    schedule = estado_plan(cur, debt_id, paid, on, debt['status'] == 'CANCELLED')
+    if schedule:
+        debt.update(principal=sum((i['principal_pending'] for i in schedule), CERO),
+                    interest=sum((i['interest_pending'] for i in schedule), CERO),
+                    payable=debt['debtor_user'] == user, installments=schedule,
+                    last_payment=max([p['payment_date'] for p in payments if p['payment_date'] <= on], default=debt['issued_on']))
+        debt['pending'] = debt['principal'] + debt['interest']
+        if debt['status'] == 'CANCELLED':
+            debt.update(principal=CERO, interest=CERO, pending=CERO)
+        return debt
     principal, accrued, paid_interest = debt['original_amount'], CERO, CERO
     last = debt['issued_on']
     for pay in payments:
@@ -271,7 +284,7 @@ def estado_deuda(cur, debt_id, user, on=None, bloquear=False):
         paid_interest += pay['interest_amount']
         last = max(last, pay['payment_date'])
     accrued += principal * debt['annual_interest_rate'] / Decimal(36500) * max(0, (on - last).days)
-    debt.update(principal=max(CERO, principal), interest=max(CERO, accrued.quantize(CENTAVO, rounding=ROUND_HALF_UP) - paid_interest),
+    debt.update(installments=[], principal=max(CERO, principal), interest=max(CERO, accrued.quantize(CENTAVO, rounding=ROUND_HALF_UP) - paid_interest),
                 payable=debt['debtor_user'] == user, last_payment=max([p['payment_date'] for p in payments], default=debt['issued_on']))
     debt['pending'] = debt['principal'] + debt['interest']
     if debt['status'] in {'SETTLED', 'CANCELLED'}:
@@ -302,6 +315,12 @@ def pagar_deuda(cur, user, debt_id, method, amount, on, count=1, sin_interes=Fal
     else:
         raise ValueError('Para un cobro utilice una cuenta o tarjeta de débito propia.')
     interest = min(amount, debt['interest'])
+    if debt['installments']:
+        remaining, interest = amount, CERO
+        for item in debt['installments']:
+            part = min(remaining, item['pending'])
+            interest += min(part, item['interest_pending'])
+            remaining -= part
     principal = amount - interest
     tx = transaccion(cur, user, 'DEBT_PAYMENT', on, ('Pago' if debt['payable'] else 'Cobro') + ' de deuda · ' + (debt['description'] or 'Sin descripción'))
     dp, ds = uid(), uid()

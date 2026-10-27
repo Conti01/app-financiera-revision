@@ -5,7 +5,7 @@ import os
 import secrets
 from pathlib import Path
 
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import Flask, flash, redirect, render_template, request, session, url_for, send_file
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from conexion import obtener_conexion
@@ -216,18 +216,8 @@ def obtener_cuentas():
 
 
 def obtener_categorias(tipo):
-    conexion = cursor = None
-    try:
-        conexion = obtener_conexion()
-        cursor = conexion.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT id, name FROM categories WHERE kind = %s AND is_active = TRUE "
-            "AND (user_id IS NULL OR user_id = %s) ORDER BY name",
-            (tipo, usuario_actual()),
-        )
-        return cursor.fetchall()
-    finally:
-        cerrar(conexion, cursor)
+    from defensa import categorias_usuario
+    return categorias_usuario(usuario_actual(), tipo)
 
 
 def obtener_medios_pago():
@@ -253,7 +243,14 @@ def pesos(valor):
 @app.route("/")
 def inicio():
     from analitica import panel
-    return render_template('inicio.html', **panel(usuario_actual()))
+    from analitica import datos
+    started=datos('SELECT COUNT(*) n FROM financial_transactions WHERE user_id=%s AND voided_at IS NULL',(usuario_actual(),),True)['n']
+    return render_template('inicio.html', primer_uso=not started, **panel(usuario_actual()))
+
+
+@app.route('/ayuda')
+def manual_usuario():
+    return send_file(Path(__file__).parent / 'output' / 'pdf' / 'Manual_de_usuario_Balance.pdf', mimetype='application/pdf', download_name='Manual_de_usuario_Balance.pdf')
 
 
 @app.route("/cuentas", methods=["GET", "POST"])
@@ -283,12 +280,18 @@ def cuentas():
                     (account_id, usuario_actual(), institution_id, MONEDA, nombre, tipo, date.today(), datetime.now()),
                 )
                 initial = dinero(request.form.get('initial_balance') or '0', positivo=False)
+                if initial < 0:
+                    raise ValueError('El saldo inicial no puede ser negativo. Registre sus obligaciones en Deudas o Tarjetas de crédito.')
                 if initial:
                     tx = transaccion(cursor, usuario_actual(), 'INITIAL_BALANCE', date.today(), 'Saldo inicial · '+nombre)
                     asiento(cursor, tx, account_id, initial)
                 conexion.commit()
                 flash("Cuenta creada correctamente.", "ok")
                 return redirect(url_for("cuentas"))
+            except ValueError as error:
+                if conexion:
+                    conexion.rollback()
+                flash(str(error), 'error')
             except Exception:
                 if conexion:
                     conexion.rollback()
@@ -472,6 +475,8 @@ instalar_experiencia(app)
 from analitica import TIPOS
 app.jinja_env.globals['tipos_movimiento'] = TIPOS
 
+from defensa import preparar_esquema
+preparar_esquema()
 preparar_datos()
 from migrar_datos_fase2 import migrar_planes_legacy
 resultado_migracion = migrar_planes_legacy()

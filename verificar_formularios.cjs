@@ -27,7 +27,7 @@ const input=(w,element,value)=>{element.value=value;element.dispatchEvent(new w.
 
 let w=dom(fixture('fase2_formulario_error_prueba.html'));
 let form=postForm(w);
-assert.equal(form.elements.amount.value,'125.50');
+assert.equal(form.elements.amount.value,'125,50');
 assert.equal(form.elements.description.value,'Compra que debe conservarse');
 assert.equal(form.querySelectorAll('[name="payment_method"]').length,2);
 assert.deepEqual([...form.querySelectorAll('[name="payment_amount"]')].map(e=>e.value),['100','20']);
@@ -37,7 +37,7 @@ w.close();
 w=dom(normal);form=postForm(w);
 const password=w.document.createElement('input');password.type='password';password.name='password';form.append(password);
 const revision=w.document.createElement('input');revision.type='hidden';revision.name='revision';revision.value='2';form.append(revision);
-input(w,form.elements.amount,'52.37');input(w,form.elements.description,'Borrador seguro');input(w,password,'NoDebeGuardarse');
+input(w,form.elements.amount,'52,37');input(w,form.elements.description,'Borrador seguro');input(w,password,'NoDebeGuardarse');
 let saved=storage(w);let record=JSON.parse(Object.values(saved)[0]);
 assert.equal(record.values.amount[0],'52.37');assert(!('password'in record.values));assert(!('revision'in record.values));
 const requestId=form.elements._request_id.value;
@@ -48,7 +48,7 @@ assert(form.querySelector('button[type="submit"]').disabled);
 let duplicate=new w.SubmitEvent('submit',{bubbles:true,cancelable:true});form.dispatchEvent(duplicate);assert(duplicate.defaultPrevented);
 saved=storage(w);w.close();
 w=dom(normal,saved);form=postForm(w);
-assert.equal(form.elements.amount.value,'52.37');assert.equal(form.elements.description.value,'Borrador seguro');assert.equal(form.elements._request_id.value,requestId);
+assert.equal(form.elements.amount.value,'52,37');assert.equal(form.elements.description.value,'Borrador seguro');assert.equal(form.elements._request_id.value,requestId);
 console.log('OK: Borrador tras interrupción, clave de reintento conservada, contraseña excluida y doble envío bloqueado');
 w.close();
 w=dom(normal,saved,requestId);assert.equal(Object.keys(w.sessionStorage).length,0);assert.equal(postForm(w).elements.amount.value,'');w.close();

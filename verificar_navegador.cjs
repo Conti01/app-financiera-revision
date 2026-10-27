@@ -58,7 +58,7 @@ async function main(){
     }
     await page.setViewportSize({width:375,height:812});
     await page.goto(cfg.base+'/gastos');
-    await page.locator('[name=amount]').fill('125.50');
+    await page.locator('[name=amount]').fill('125,50');
     await page.locator('[name=description]').fill('Formulario que debe conservarse');
     await page.locator('[name=payment_method]').selectOption('ACCOUNT:'+cfg.cash);
     await page.locator('[name=payment_amount]').fill('100');
@@ -104,9 +104,9 @@ async function main(){
     // Verificar que una interrupción después del COMMIT se recupera sin duplicar.
     await page.goto(cfg.base+'/gastos');
     for(const button of await page.getByRole('button',{name:'Quitar medio de pago'}).all())await button.click();
-    await page.locator('[name=amount]').fill('52.37');
+    await page.locator('[name=amount]').fill('52,37');
     await page.locator('[name=payment_method]').selectOption('ACCOUNT:'+cfg.cash);
-    await page.locator('[name=payment_amount]').fill('52.37');
+    await page.locator('[name=payment_amount]').fill('52,37');
     await page.locator('[name=description]').fill('Respuesta interrumpida fase 3');
     const requestKey=await page.locator('form[method=post] [name=_request_id]').inputValue();
     const cookiesBefore=await context.cookies();

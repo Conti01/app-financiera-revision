@@ -41,7 +41,8 @@ def obtener_cuentas():
 
 
 def obtener_categorias(tipo):
-    return datos("SELECT id,name FROM categories WHERE kind=%s AND is_active=TRUE AND (user_id IS NULL OR user_id=%s) ORDER BY name",(tipo,usuario_actual()))
+    from defensa import categorias_usuario
+    return categorias_usuario(usuario_actual(), tipo)
 
 avanzado = Blueprint("avanzado", __name__)
 
@@ -196,7 +197,8 @@ def categorias():
             if cn:cn.rollback()
             flash("No fue posible crear la categoría.","error")
         finally:cerrar(cn,cur)
-    cats=datos("SELECT * FROM categories WHERE user_id IS NULL OR user_id=%s ORDER BY kind,name",(usuario_actual(),));return render_template("categorias.html",categorias=cats)
+    from defensa import categorias_usuario
+    return render_template("categorias.html",categorias=categorias_usuario(usuario_actual(), todas=True))
 
 
 @avanzado.route("/categorias/<cat_id>/desactivar",methods=["POST"])
@@ -343,6 +345,12 @@ def deudas():
             issued=fecha(request.form.get('issued_on') or date.today().isoformat())
             due=fecha(request.form.get('due_on')) if request.form.get('due_on') else None
             if issued>date.today() or (due and due<issued):raise ValueError('Revise las fechas de entrega y vencimiento.')
+            from defensa import plan_cuotas, guardar_plan
+            schedule = plan_cuotas(request.form, amount, issued)
+            if schedule:
+                # El costo total está incluido en las cuotas acordadas, sin interés adicional.
+                annual = Decimal('0')
+                due = schedule[-1]['due_on']
             cn=obtener_conexion();cur=cn.cursor();user_party=party_usuario(cur);contact_id=uid();contact_party=uid();debt_id=uid()
             cur.execute('INSERT INTO external_contacts (id,owner_user_id,name,phone,email,created_at) VALUES (%s,%s,%s,%s,%s,%s)',(contact_id,usuario_actual(),contact,(request.form.get('phone') or '')[:40] or None,(request.form.get('email') or '')[:254] or None,datetime.now()))
             cur.execute('INSERT INTO parties (id,external_contact_id,created_at) VALUES (%s,%s,%s)',(contact_party,contact_id,datetime.now()))
@@ -354,7 +362,8 @@ def deudas():
                 delivery=transaccion(cur,usuario_actual(),'DEBT_DISBURSEMENT',issued,'Entrega de préstamo · '+contact)
                 asiento(cur,delivery,account,amount if direction=='PAYABLE' else -amount)
             cur.execute("INSERT INTO debts (id,created_by_user_id,creditor_party_id,debtor_party_id,currency_code,description,original_amount,annual_interest_rate,issued_on,due_on,status,disbursement_transaction_id) VALUES (%s,%s,%s,%s,'PYG',%s,%s,%s,%s,%s,'OPEN',%s)",(debt_id,usuario_actual(),creditor,debtor,description,amount,annual,issued,due,delivery))
-            cn.commit();flash('Deuda registrada. Los intereses se calculan sobre el capital pendiente.','ok')
+            guardar_plan(cur, debt_id, schedule)
+            cn.commit();flash('Préstamo registrado con su calendario de cuotas.' if schedule else 'Deuda registrada. Los intereses se calculan sobre el capital pendiente.','ok')
             return redirect(url_for('avanzado.deudas'))
         except ValueError as e:
             if cn:cn.rollback()
@@ -365,7 +374,8 @@ def deudas():
             current_app.logger.exception('Alta de deuda')
             flash('No fue posible guardar la deuda.','error')
         finally:cerrar(cn,cur)
-    debts=datos('SELECT d.id,ec.name contact FROM debts d JOIN parties p ON p.id=d.debtor_party_id JOIN parties ex ON ex.id=IF(p.user_id=%s,d.creditor_party_id,d.debtor_party_id) JOIN external_contacts ec ON ec.id=ex.external_contact_id WHERE d.created_by_user_id=%s ORDER BY d.status,d.due_on',(usuario_actual(),usuario_actual()))
+    show_closed = request.args.get('cerradas') == '1'
+    debts=datos("SELECT d.id,ec.name contact FROM debts d JOIN parties p ON p.id=d.debtor_party_id JOIN parties ex ON ex.id=IF(p.user_id=%s,d.creditor_party_id,d.debtor_party_id) JOIN external_contacts ec ON ec.id=ex.external_contact_id WHERE d.created_by_user_id=%s" + ("" if show_closed else " AND d.status='OPEN'") + " ORDER BY d.status,d.due_on",(usuario_actual(),usuario_actual()))
     cn=obtener_conexion();cur=cn.cursor(dictionary=True)
     try:
         for d in debts:
@@ -373,7 +383,7 @@ def deudas():
             d['direction']='Por pagar' if d['payable'] else 'Por cobrar'
     finally:cerrar(cn,cur)
     accounts,debits,credits=medios_pago()
-    return render_template('deudas.html',debts=debts,cuentas=accounts,debitos=debits,creditos=credits,hoy=date.today().isoformat())
+    return render_template('deudas.html',debts=debts,cuentas=accounts,debitos=debits,creditos=credits,hoy=date.today().isoformat(),show_closed=show_closed)
 
 
 @avanzado.route("/deudas/<debt_id>/pagar",methods=["POST"])

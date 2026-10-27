@@ -19,7 +19,5 @@ entrega/
 .pytest_cache/
 .coverage
 htmlcov/
+tmp/
 node_modules/
-
-# Configuración local de PyCharm
-.idea/

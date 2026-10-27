@@ -25,6 +25,7 @@ USE app_finanzas;
 SET NAMES utf8mb4;
 SOURCE C:/ruta/al/proyecto/Database_MariaDB_XAMPP.sql;
 SOURCE C:/ruta/al/proyecto/migracion_fase2.sql;
+SOURCE C:/ruta/al/proyecto/migracion_defensa.sql;
 ```
 
 Importar primero el esquema y después la migración, en una base nueva. Para una base existente, conservar sus datos y seguir las migraciones correspondientes.
@@ -42,6 +43,20 @@ $env:DB_NAME = "app_finanzas"
 
 Abrir http://127.0.0.1:5000. Se puede registrar una cuenta o usar la cuenta de demostración local: `demo@app-finanzas.local`, contraseña `demo1234`.
 
+## Versión para la defensa
+
+Consultar `MANUAL_USUARIO.md`, `output/pdf/Manual_de_usuario_Balance.pdf`, `GUIA_DEFENSA.md` y `ESTADO_DEFENSA.md`. El manual también está disponible dentro de la aplicación en **Manual de uso**.
+
+La versión agrega cuotas acordadas de préstamos, anulación directa con reversión del depósito, acuerdos cerrados consultables, disponibilidad de categorías por usuario y guía de primer uso. Todas las cuentas requieren saldo disponible para realizar salidas; no se implementan sobregiros. Los saldos iniciales nuevos no pueden ser negativos.
+
+El paquete actualizado es `entrega/Balance_defensa_2026-10-27.zip`.
+
+`migracion_defensa.sql` crea dos tablas adicionales y conserva los registros anteriores. La aplicación también asegura esas tablas al iniciarse. Los préstamos existentes mantienen su modalidad de interés diario; los planes de cuotas se eligen al registrar un nuevo acuerdo.
+
+Las cuotas acordadas registran cantidad, importe, frecuencia y primer vencimiento. El importe total pactado incluye la financiación; no se le suma otra tasa. El capital se reparte proporcionalmente, con ajuste final de centavos. No se calcula mora automática ni amortización bancaria francesa/alemana.
+
+Pruebas nuevas: `python verificar_defensa.py` (HTTP, SQL y navegador en una base temporal). Ejecutar las suites de integración de una en una porque utilizan el puerto 5001. `generar_manual.py` regenera el PDF con ReportLab y las fuentes Segoe UI de Windows; las capturas sintéticas están en `docs/capturas/`.
+
 La aplicación genera `.secret_key` automáticamente. También admite la variable de entorno `SECRET_KEY`. Las variables se leen del entorno del proceso; el proyecto no carga archivos `.env` automáticamente.
 
 ## Archivos para GitHub
@@ -50,19 +65,16 @@ Versionar el código Python, `templates/`, `static/`, los scripts SQL de estruct
 
 Los entornos virtuales, claves, registros, respaldos, referencias y ZIP quedan excluidos mediante `.gitignore`. No hace falta subir dependencias comprimidas: se instalan con `pip`.
 
-La limpieza del 27/10/2026 deja dos archivos locales:
+El único paquete de entrega es `entrega/Balance_defensa_2026-10-27.zip`. Para compartir el código, extraerlo y subir su contenido, incluyendo `.gitignore`.
 
-- `entrega/finanzas-github.zip`: copia del proyecto preparada para compartir. Para subirlo a un repositorio, extraerlo y subir su contenido, incluyendo `.gitignore`.
-- `archivos-locales/respaldos-y-referencias-20261027.zip`: respaldo del material anterior, referencias y evidencias. Conservar localmente; puede contener datos de la aplicación.
+La limpieza del 27/10/2026 retiró el entorno de macOS, referencias, respaldos anteriores, registros, temporales, informes históricos y el paquete viejo. Se conservaron en un respaldo externo dentro de `Documentos/Respaldos app financiera/`, con un manifiesto y verificación de cantidades y tamaños. `ESTADO_DEFENSA.md` es el informe vigente.
 
-Los informes `FASE*_ESTADO.md` y `ROADMAP.md` documentan verificaciones históricas; sus rutas de evidencias originales se encuentran en el ZIP local.
-
-Los originales de respaldos, referencias y archivos obsoletos permanecen en la carpeta local porque la política de ejecución bloqueó su borrado. Se excluyen del paquete para GitHub; el ZIP local se verificó comparando SHA-256 de cada archivo.
+El entorno `.venv` y la clave `.secret_key` se conservan para ejecutar la aplicación local y mantener sus sesiones. El servidor iniciado tras la limpieza escribe sus registros en `%LOCALAPPDATA%/Balance/logs/`.
 
 ## Verificaciones existentes
 
 `verificar_fase1.py`, `verificar_fase2.py` y `verificar_fase3.py` contienen pruebas funcionales y de integración. Revisar sus requisitos antes de ejecutarlas: algunas dependen de MariaDB/XAMPP, rutas locales de Windows y herramientas de navegador instaladas en `%TEMP%`.
 
-`verificar_fase2.py` genera los HTML de prueba en `backups/` que necesita `verificar_formularios.cjs`. Ejecutar esa fase antes de la comprobación de formularios en una instalación nueva. Los HTML ya generados se conservan localmente.
+`verificar_fase2.py` genera los HTML de prueba en `backups/` que necesita `verificar_formularios.cjs`. Ejecutar esa fase antes de la comprobación de formularios. Las pruebas regeneran sus capturas y archivos temporales; esos resultados no forman parte de la entrega.
 
 El servidor se inicia en `127.0.0.1`; estas instrucciones describen el uso local del proyecto.
