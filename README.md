@@ -76,3 +76,15 @@ python tools/generar_manual.py
 ```
 
 La rama `main` y la primera `refactor/estructura-modular` siguen intactas. La cuenta demo y todas las funciones son locales y educativas.
+
+
+## Pruebas de API con Schemathesis (trabajo práctico)
+
+La API `GET /api/dashboard` devuelve los mismos indicadores principales que el resumen HTML y requiere sesión Flask. Su contrato OpenAPI está en `openapi/dashboard.json` y se sirve en `/api/openapi.json`. Para ejecutarlas en CachyOS:
+
+```fish
+python -m pip install -r requirements-schemathesis.txt
+python -m pytest tests/test_dashboard_schemathesis.py -v -s
+```
+
+Las pruebas se ejecutan directamente en Flask (WSGI), con login real, usando la base configurada por `DB_NAME`. Preferir `app_finanzas_exposicion` o una base temporal. Instrucciones y guion: [docs/SCHEMATHESIS_DASHBOARD.md](docs/SCHEMATHESIS_DASHBOARD.md).

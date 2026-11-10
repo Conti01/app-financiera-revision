@@ -29,6 +29,8 @@ def instalar_experiencia(app):
                 g.profile = consultar(cur, 'SELECT id,full_name,email FROM users WHERE id=%s AND deleted_at IS NULL', (session['user_id'],), True)
                 if not g.profile:
                     session.clear()
+                    if request.path.startswith('/api/'):
+                        return {"error": "Se requiere iniciar sesión"}, 401
                     return redirect('/login')
                 g.preferences = consultar(cur, 'SELECT * FROM user_preferences WHERE user_id=%s', (session['user_id'],), True) or {'theme': 'light', 'hide_balances': False, 'monthly_income': None}
                 cur.close()

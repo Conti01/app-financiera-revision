@@ -75,9 +75,11 @@ def preparar_credenciales():
 
 @app.before_request
 def exigir_sesion():
-    if request.endpoint in {"login", "registro", "static"} or request.endpoint is None:
+    if request.endpoint in {"login", "registro", "static", "dashboard_api.openapi"} or request.endpoint is None:
         return None
     if "user_id" not in session:
+        if request.path.startswith("/api/"):
+            return {"error": "Se requiere iniciar sesión"}, 401
         return redirect(url_for("login"))
 
 
@@ -466,6 +468,8 @@ def historial():
                            categorias=datos('SELECT id,name FROM categories WHERE user_id IS NULL OR user_id=%s ORDER BY name', (usuario_actual(),)))
 
 
+from balance.web.dashboard_api import dashboard_api
+app.register_blueprint(dashboard_api)
 from balance.web.advanced import avanzado
 app.register_blueprint(avanzado)
 from balance.web.management import gestion

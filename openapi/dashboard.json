@@ -1,0 +1,313 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Balance – API de resumen financiero",
+    "version": "1.0.0",
+    "description": "Contrato académico para Schemathesis. Reutiliza datos del dashboard HTML; requiere sesión Flask válida."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:5000"
+    }
+  ],
+  "paths": {
+    "/api/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Consultar resumen financiero del usuario autenticado",
+        "description": "Solo consulta las cifras del panel; los importes se expresan como cadenas decimales para preservar precisión.",
+        "security": [
+          {
+            "flaskSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "months",
+            "in": "query",
+            "description": "Meses que se devuelven en el gráfico (1 a 6)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "default": 6
+            },
+            "example": 3
+          },
+          {
+            "name": "include_accounts",
+            "in": "query",
+            "description": "Si es false, omite el detalle de cuentas",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen financiero",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "currency",
+                    "first_use",
+                    "summary",
+                    "monthly_chart",
+                    "expense_categories",
+                    "accounts"
+                  ],
+                  "properties": {
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "PYG"
+                      ]
+                    },
+                    "first_use": {
+                      "type": "boolean"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "net_worth",
+                        "balance",
+                        "available",
+                        "reserved",
+                        "monthly_income",
+                        "monthly_expenses",
+                        "credit_card_debt",
+                        "loans_payable",
+                        "loans_receivable",
+                        "group_balance"
+                      ],
+                      "properties": {
+                        "net_worth": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "balance": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "available": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "reserved": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "monthly_income": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "monthly_expenses": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "credit_card_debt": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "loans_payable": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "loans_receivable": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        },
+                        "group_balance": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                          "description": "Importe exacto en PYG, representado como string decimal",
+                          "example": "100000.00"
+                        }
+                      }
+                    },
+                    "monthly_chart": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 6,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "month",
+                          "income",
+                          "expenses"
+                        ],
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "pattern": "^(0[1-9]|1[0-2])/[0-9]{4}$",
+                            "example": "11/2026"
+                          },
+                          "income": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          },
+                          "expenses": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          }
+                        }
+                      }
+                    },
+                    "expense_categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "amount"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          }
+                        }
+                      }
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "type",
+                          "balance",
+                          "reserved",
+                          "available"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "CASH",
+                              "SAVINGS",
+                              "CHECKING",
+                              "DIGITAL",
+                              "OTHER"
+                            ]
+                          },
+                          "balance": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          },
+                          "reserved": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          },
+                          "available": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+                            "description": "Importe exacto en PYG, representado como string decimal",
+                            "example": "100000.00"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Respuesta de error en JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Respuesta de error en JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "flaskSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session",
+        "description": "Cookie firmada creada tras el inicio de sesión de Flask."
+      }
+    }
+  }
+}
