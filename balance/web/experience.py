@@ -18,7 +18,7 @@ def instalar_experiencia(app):
     @app.before_request
     def preparar_peticion():
         g.track_operation = False
-        if request.endpoint == 'static':
+        if request.endpoint == 'static' or request.routing_exception is not None:
             return None
         session.setdefault('_csrf', secrets.token_urlsafe(32))
         session.setdefault('_form_scope', str(uuid4()))
