@@ -4,10 +4,10 @@ Se ejecuta en proceso (WSGI): no necesita iniciar `python app.py` aparte.
 Requiere DB_* apuntando a una base local de pruebas o exposición.
 """
 import os
+from contextlib import contextmanager
 from decimal import Decimal
 from uuid import uuid4
 
-import pytest
 import schemathesis
 from hypothesis import settings
 
@@ -17,8 +17,8 @@ from balance.application import app
 schema = schemathesis.openapi.from_wsgi("/api/openapi.json", app)
 
 
-@pytest.fixture(scope="module")
-def client():
+@contextmanager
+def authenticated_client():
     """Usa el login normal y conserva la cookie de sesión para Schemathesis."""
     correo = os.getenv("BALANCE_TEST_EMAIL", "demo@app-finanzas.local")
     clave = os.getenv("BALANCE_TEST_PASSWORD", "demo1234")
@@ -47,9 +47,10 @@ def client():
 
 @schema.parametrize()
 @settings(max_examples=20, deadline=None)
-def test_contrato_schemathesis(case, client):
+def test_contrato_schemathesis(case):
     """Genera casos y verifica códigos, tipos y estructuras OpenAPI."""
-    case.call_and_validate(session=client)
+    with authenticated_client() as client:
+        case.call_and_validate(session=client)
 
 
 def test_seguridad_sin_sesion():
@@ -61,16 +62,18 @@ def test_seguridad_sin_sesion():
         assert "error" in respuesta.get_json()
 
 
-def test_parametros_invalidos(client):
-    for parametro in ("months=0", "months=7", "months=abc", "include_accounts=quizas"):
-        respuesta = client.get("/api/dashboard?" + parametro)
-        assert respuesta.status_code == 400, parametro
-        assert respuesta.is_json
+def test_parametros_invalidos():
+    with authenticated_client() as client:
+        for parametro in ("months=0", "months=7", "months=abc", "include_accounts=quizas"):
+            respuesta = client.get("/api/dashboard?" + parametro)
+            assert respuesta.status_code == 400, parametro
+            assert respuesta.is_json
 
 
-def test_consistencia_del_resumen(client):
+def test_consistencia_del_resumen():
     """Compara cantidades y saldos con el significado del dashboard."""
-    respuesta = client.get("/api/dashboard?months=3&include_accounts=false")
+    with authenticated_client() as client:
+        respuesta = client.get("/api/dashboard?months=3&include_accounts=false")
     assert respuesta.status_code == 200
     data = respuesta.get_json()
     assert data["currency"] == "PYG"
