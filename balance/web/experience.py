@@ -5,7 +5,7 @@ import secrets
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from flask import abort, flash, g, redirect, render_template, request, session
+from flask import abort, flash, g, jsonify, redirect, render_template, request, session
 from markupsafe import Markup, escape
 from werkzeug.exceptions import HTTPException
 
@@ -126,4 +126,12 @@ def instalar_experiencia(app):
             app.logger.exception('Error atendiendo %s', request.path)
             code = 500
             message = 'No pudimos completar la respuesta. Sus datos se conservan. Revise el historial antes de repetir una operación.'
+        if request.path.startswith('/api/'):
+            response = jsonify(error=message)
+            response.status_code = code
+            if isinstance(error, HTTPException):
+                for name, value in error.get_headers():
+                    if name.lower() != 'content-type':
+                        response.headers[name] = value
+            return response
         return render_template('error.html', code=code, message=message), code
