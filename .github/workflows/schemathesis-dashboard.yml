@@ -65,6 +65,7 @@ jobs:
           )
           try:
               cursor = con.cursor()
+              cursor.execute("ALTER DATABASE app_finanzas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
               for path in (
                   "database/schema.sql",
                   "database/migrations/002_fase2.sql",
