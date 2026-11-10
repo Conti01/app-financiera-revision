@@ -45,12 +45,26 @@ def authenticated_client():
         yield navegador
 
 
+@schema.auth()
+class AutenticacionFlask:
+    """Entrega la cookie al caso, sin un cliente con cookies persistentes."""
+
+    def get(self, case, ctx):
+        with authenticated_client() as client:
+            cookie = client.get_cookie("session")
+            assert cookie is not None, "El login no generó la cookie session"
+            return cookie.value
+
+    def set(self, case, data, ctx):
+        case.cookies = case.cookies or {}
+        case.cookies["session"] = data
+
+
 @schema.parametrize()
 @settings(max_examples=20, deadline=None)
 def test_contrato_schemathesis(case):
     """Genera casos y verifica códigos, tipos y estructuras OpenAPI."""
-    with authenticated_client() as client:
-        case.call_and_validate(session=client)
+    case.call_and_validate()
 
 
 def test_seguridad_sin_sesion():
