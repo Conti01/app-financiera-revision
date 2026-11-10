@@ -20,7 +20,7 @@ La API requiere **la cookie de sesión firmada de Flask**. Sin sesión devuelve 
 No reinstales MariaDB ni recrees tablas. Abre una terminal en el proyecto y usa una base de datos con las **47 tablas** y datos sintéticos:
 
 ```fish
-cd ~/Tarea\\ programacion\\ app\\ financiera
+cd ~/Tarea\ programacion\ app\ financiera
 source .venv/bin/activate.fish
 set -gx DB_HOST 127.0.0.1
 set -gx DB_PORT 3306
